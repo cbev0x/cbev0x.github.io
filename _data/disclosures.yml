@@ -59,3 +59,12 @@
   date: 2026-11-13
   url: https://www.cve.org/CVERecord?id=CVE-2026-128100
   summary: Vault vulnerable to ACL deny bypass via case-variant auth method user and group names.
+
+- id: CVE-2026-125633
+  target: Samba
+  class: Type Confusion DoS
+  severity: medium
+  status: Fixed
+  date: 2026-11-27
+  url: https://www.cve.org/CVERecord?id=CVE-2026-125633
+  summary: Samba4 hinfo type confusion in dns_to_dnsp_convert crashes the ad dc rpc worker.
