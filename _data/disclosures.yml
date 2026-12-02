@@ -21,7 +21,7 @@
   severity: low
   status: Fixed
   date: 2026-09-15
-  url: https://nvd.nist.gov/vuln/detail/cve-2026-91926
+  url: https://www.cve.org/CVERecord?id=CVE-2026-91926
   summary: A memory leak flaw in gss-ntlmssp that allows attackers to cause denial of service through crafted NTLM messages.
 
 - id: GHSA-963m-r92r-qm7c
