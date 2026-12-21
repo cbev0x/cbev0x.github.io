@@ -22,7 +22,8 @@ The relevant pieces, by their on-disk and runtime names:
 The worker is the interesting one, since it hosts the command interface and ultimately performs the privileged file operations described below. From the point of view of an attacker sitting in a normal user session, it is simply a SYSTEM process that is always running and listening for work.
 
 ![Figure 1: The MSI Center service model and the loopback command interface crossing the user-to-SYSTEM boundary](/assets/img/2026-12-21-MSI-EoP/fig_1.png)
-*Figure 1. The service runs as SYSTEM and starts automatically. Its worker process exposes a command interface on a loopback socket. The dashed line is the privilege boundary that the socket quietly straddles.*
+
+> *Figure 1. The service runs as SYSTEM and starts automatically. Its worker process exposes a command interface on a loopback socket. The dashed line is the privilege boundary that the socket quietly straddles.*
 
 ## Root cause one: a command service that never asks who is calling
 
@@ -53,17 +54,18 @@ The destination is concatenated onto a fixed directory under the install root wi
 So the primitive is: an unprivileged user asks the SYSTEM service to move a file the user controls to an arbitrary absolute path the user chooses, and the service does it as SYSTEM.
 
 ![Figure 2: Attacker-controlled destination escapes the intended plugin directory and resolves to an arbitrary path on the volume](/assets/img/2026-12-21-MSI-EoP/fig_2.png)
-*Figure 2. The destination string is joined onto a fixed directory with no normalization. Parent-directory sequences escape that directory and resolve anywhere on the volume. The exact directory and payload are withheld pending disclosure.*
+
+> *Figure 2. The destination string is joined onto a fixed directory with no normalization. Parent-directory sequences escape that directory and resolve anywhere on the volume. The exact directory and payload are withheld pending disclosure.*
 
 One behavioral detail matters for how the primitive is used. The underlying operation is a move, and on the .NET Framework a move does not overwrite an existing file. So the practical vector is placing a *new* file in a location that does not already contain one, rather than replacing a file that is already there. That shapes which escalation techniques apply, as described below.
 
-## Why this is a privilege boundary, and why a sandbox does not save you
+## Crossing the privilege boundary, and why a sandbox does not save you
 
-It is worth being precise about the boundary being crossed, because "a program wrote a file" is not by itself a vulnerability.
+I think it's worth being accurate about the boundary being crossed, because "a program wrote a file" is not by itself a vulnerability.
 
 A standard user cannot create a file in protected locations such as the Windows directory, and a direct attempt is denied, but the SYSTEM service can, and through the command interface it will do so on behalf of a caller who could never have done it themselves. That gap, the caller cannot perform the write directly but can induce SYSTEM to perform it for them, is the privilege boundary. The service performs a privileged action on an attacker-chosen target with no check that the attacker is entitled to it.
 
-The reachability point deserves emphasis. Because the listener is a loopback socket with no security descriptor and no integrity gate, the caller does not even need to be a normal medium-integrity user. Code running at low integrity, or inside an AppContainer, can open a loopback connection just the same. That turns this into a candidate sandbox escape toward SYSTEM, not only a standard-user escalation. A compromised sandboxed application on a machine with MSI Center installed has a direct line to a SYSTEM file-write primitive.
+The reachability point deserves emphasis, because the listener is a loopback socket with no security descriptor and no integrity gate; the caller does not even need to be a normal medium-integrity user. Code running at low integrity, or inside an AppContainer, can open a loopback connection just the same. That turns this into a candidate sandbox escape toward SYSTEM, not only a standard-user escalation. A compromised sandboxed application on a machine with MSI Center installed has a direct line to a SYSTEM file-write primitive.
 
 ## From one file write to SYSTEM code execution
 
@@ -75,7 +77,8 @@ An arbitrary file write as SYSTEM is a well-understood stepping stone to SYSTEM 
 Both convert "I can create one file of my choosing at a path of my choosing, as SYSTEM" into "my code runs as SYSTEM." I am not publishing a specific chain here, for the same reason I am redacting the rest, but the primitive is general and the techniques are not novel.
 
 ![Figure 3: An arbitrary file-write primitive in SYSTEM context converts to SYSTEM code execution](/assets/img/2026-12-21-MSI-EoP/fig_3.png)
-*Figure 3. The write primitive is the pivot. Placing a new file in a SYSTEM-searched library directory or a per-machine autostart location yields SYSTEM code execution.*
+
+> *Figure 3. The write primitive is the pivot. Placing a new file in a SYSTEM-searched library directory or a per-machine autostart location yields SYSTEM code execution.*
 
 ## The same missing check, three more ways
 
@@ -85,7 +88,7 @@ The arbitrary file write is the primary finding, and it is the one that needs no
 2. **A pre-verification copy into SYSTEM temp.** One command copies an attacker-specified file into the service's temporary directory, in SYSTEM context, before any verification. That is an arbitrary-content write to a fixed SYSTEM-owned path.
 3. **An unsigned-updater download and execute.** One plugin command downloads an updater from the product's update host and runs it in SYSTEM context without verifying the code signature of the downloaded file. This one is exploitable to SYSTEM code execution by anyone who can influence the update channel (on-path interception, DNS redirection, or a certificate the host will trust for the update domain). I am treating it as a secondary issue precisely because it carries that extra precondition. The arbitrary file write is the one that needs no network position at all.
 
-I am describing these by behavior and deliberately not publishing the command identifiers or payloads.
+I'm only describing these by behavior and deliberately not publishing the command identifiers or payloads.
 
 ## What I am holding back
 
