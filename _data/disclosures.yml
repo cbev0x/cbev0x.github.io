@@ -68,3 +68,12 @@
   date: 2026-11-27
   url: https://www.cve.org/CVERecord?id=CVE-2026-125633
   summary: Samba4 hinfo type confusion in dns_to_dnsp_convert crashes the ad dc rpc worker.
+
+- id: CVE-2026-157961
+  target: MSI Center
+  class: Local Privilege Escalation
+  severity: high
+  status: disclosed
+  date: 2026-12-22
+  url: https://www.cve.org/CVERecord?id=CVE-2026-157961
+  summary: System service performs no local authentication check and allows for path traversal, resulting in arbitrary system file writes.
