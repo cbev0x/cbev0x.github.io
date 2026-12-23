@@ -87,6 +87,7 @@ Nmap done: 1 IP address (1 host up) scanned in 178.16 seconds
 
 Looks like a Windows machine with Active Directory components installed on it, more specifically a Domain Controller.
 
+## Service Enumeration
 There are no web servers present, however the standout ports are FTP on 21 and MSSQL on 1433. LDAP is leaking the Fully Qualified Domain Name of `PivotAPI.LicorDeBellota.htb`, which I add to my `/etc/hosts` file. This is not an assumed breach scenario, so I'll check SMB, LDAP, and RPC to see if Guest/Null authentication is allowed on any.
 
 ```
@@ -111,8 +112,10 @@ ftp> prompt
 ftp> mget *
 ```
 
+## Initial Access
 After downloading all the documents from the share (making sure to swap the mode to binary so nothing get's corrupted), we find that they all cover topics like heap/stack exploitation and overflow vulnerabilities.
 
+### File Metadata
 Most of these were great research papers, but didn't give us anything useful for attacking this DC. That was until I checked the metadata of each PDF and found that the Author/Creator didn't match the name on the paper.
 
 ```
@@ -121,6 +124,7 @@ Most of these were great research papers, but didn't give us anything useful for
 
 ![](/assets/img/2026-12-23-PivotAPI/2.png)
 
+### AS-REP Roasting
 This may mean that `alex` is a domain user, and since Kerberos is exposed, we can attempt to AS-REP roast or brute force their password entirely. I add that name plus a few others in the metadata output and then use Impacket's [GetNPUsers.py](https://github.com/fortra/impacket/blob/master/examples/GetNPUsers.py) script to see if any accounts have pre-authentication disabled.
 
 ```
@@ -137,6 +141,7 @@ Sure enough, we get a hash back for the `kaorz` user's account. Sending that ove
 
 ![](/assets/img/2026-12-23-PivotAPI/4.png)
 
+### Converting .msg files
 Looking through the SMB shares we have access to reveals a HelpDesk folder within the Netlogon one. This holds an executable that presumably restart the Oracle service, plus two Microsoft Outlook messages (`.msg` extensions).
 
 ![](/assets/img/2026-12-23-PivotAPI/5.png)
@@ -165,6 +170,7 @@ The other message reveals that WinRM is not exposed externally due to security r
 
 > A fun fact is that one of the creators of this box actually created the Evil-WinRM tool and it seems like they thought it's almost too easy once you have credentials for a user in the Remote Management group. This made the box feel way more realistic and forced an alternate route to dropping a shell later on.
 
+### Reverse Engineering .NET Binary
 So the next step is to reverse engineer the executable and recover the hardcoded credentials, which are most likely reused for MSSQL. I'll fire up Ghidra and get to searching.
 
 ```
@@ -215,6 +221,7 @@ It creates a logon for the `svc_oracle` user with its credentials and then resta
 
 Attempting to use these outright fails, but thinking back to the Outlook messages, we know they've migrated to MSSQL. This likely means they've updated the password but may have kept that same template. 
 
+### Shell via MSSQL
 Using Impacket's [mssqlclient.py](https://github.com/fortra/impacket/blob/master/examples/mssqlclient.py) script, I guess a few variations and get a valid login after changing `oracle` to `mssql` and `2010` to `2020` (the year the service was migrated). I also target the `sa` user who is the default admin for MSSQL servers.
 
 ```
@@ -231,8 +238,10 @@ With sa privileges on the MSSQL server, we can easily grab a shell through the `
 
 ![](/assets/img/2026-12-23-PivotAPI/15.png)
 
+## Privilege Escalation
 Looking at these token privileges, we have a few ways to SYSTEM already. `SeManageVolumePrivilege` can be abused to backup sensitive files like NTDS.dit in order to dump domain hashes.
 
+### EfsPotato to SYSTEM
 A slightly easier way is to abuse `SeImpersonatePrivilege` through one of the newer Potatoes. Since the tight firewalls block outbound TCP, UDP, and ICMP traffic, we need an exploit that performs some type of local coercion against SYSTEM for this to work.
 
 Quickly querying the spooler service shows that it has been disabled (actually in an attempt to prevent this unintended route), so 
